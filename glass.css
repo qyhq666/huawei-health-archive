@@ -1,0 +1,89 @@
+/* Cool translucent panels over an application-owned blue and lilac background. */
+window#main { background:#d8e8fa; color:#193550; }
+#main #shell, #main #base, #main #dash, #main #report, #main notebook, #main notebook > stack,
+#main viewport, #main scrolledwindow, #main scrolledwindow > viewport,
+#main #archive-content, #main #report-content {
+ background:transparent; border:none; box-shadow:none; color:#1c3551;
+}
+#archive-content, #report-content {padding:13px 14px 16px;}
+#main #base {padding:0 7px 5px;}
+#banner {
+ background:linear-gradient(150deg,rgba(255,255,255,.84),rgba(247,253,255,.40) 57%,rgba(231,240,255,.54));
+ padding:12px 19px; border-bottom:1px solid rgba(255,255,255,.85);
+ box-shadow:inset 0 1px white,0 3px 10px rgba(42,73,117,.05);
+}
+#brand {color:#173553;font-weight:800;letter-spacing:1px;}
+#tagline,#tip,#meta,#side-label {color:#455e7a;}
+#summary,#dashboard-title,#card-title,#metric-title,#total {color:#183656;font-weight:700;}
+#card-title {font-size:1.09em;}
+#period {color:#435e83;font-weight:600;}
+#side-label {font-size:.92em;}
+#main #footer {padding:0 10px;}
+#main button {
+ background:linear-gradient(165deg,rgba(255,255,255,.91),rgba(249,253,255,.57));
+ color:#214468; border:1px solid rgba(255,255,255,.87); border-radius:13px;
+ padding:4px 13px; min-height:30px; text-shadow:none;
+ box-shadow:inset 0 1px rgba(255,255,255,.93),0 2px 3px rgba(25,59,103,.08);
+}
+#main button:hover {background:rgba(255,255,255,.96);border-color:#a3c7ee;color:#174da4;}
+#main button:active {background:rgba(202,226,255,.85);box-shadow:inset 0 2px 3px rgba(57,94,142,.1);}
+#main button:disabled {background:rgba(239,245,255,.39);color:#788da6;box-shadow:none;border-color:rgba(255,255,255,.45);}
+#main #link {font-weight:600; color:#205ba7; padding:3px 12px;}
+#main #link:disabled {color:#8193a8;}
+#main #primary, #main #segment:checked {
+ color:white; font-weight:700; text-shadow:0 1px rgba(0,31,82,.18);
+ background:linear-gradient(156deg,#3984e0,#275cc6 74%,#365ccb);
+ border-color:rgba(255,255,255,.9);
+ box-shadow:inset 0 1px 1px rgba(255,255,255,.38),inset 0 -2px rgba(14,51,148,.24),0 3px 6px rgba(36,85,158,.18);
+}
+#main #primary {padding:5px 18px;}
+#main #primary:hover, #main #segment:checked:hover {background:linear-gradient(145deg,#2d79d1,#254da9);}
+#main #primary:disabled {background:#96acc8;}
+#main notebook > header {
+ background:rgba(249,253,255,.35); border-radius:18px; border:1px solid rgba(255,255,255,.69);
+ padding:5px 7px; margin:0 12px 2px; box-shadow:inset 0 1px rgba(255,255,255,.47),0 3px 8px rgba(38,66,120,.06);
+}
+#main notebook > header tab {
+ padding:6px 16px; margin:0 3px; border:1px solid transparent; border-radius:13px;
+ font-weight:600;color:#385370; min-height:24px; box-shadow:none;
+}
+#main notebook > header tab:hover {background:rgba(255,255,255,.48);}
+#main notebook > header tab:checked {
+ background:linear-gradient(155deg,white,rgba(255,255,255,.74)); color:#194f9f;
+ border-color:white; box-shadow:0 2px 5px rgba(30,75,144,.17),inset 0 -1px rgba(170,207,255,.42);
+}
+#main #card,#main #card-blue,#main #card-violet,#main #card-peach,#main #card-mint,#main #card-rose,#main #metric-block,#main #rollup {
+ border-radius:23px; padding:16px 20px; border:1px solid rgba(255,255,255,.90); color:#1b3554;
+ background:linear-gradient(151deg,rgba(255,255,255,.88),rgba(250,254,255,.66) 65%,rgba(245,251,255,.73));
+ box-shadow:inset 0 1px 1px rgba(255,255,255,.9),inset 0 -2px 5px rgba(224,238,255,.32),0 4px 11px rgba(52,82,128,.09);
+}
+#main #card-blue,#main #rollup {background:linear-gradient(145deg,rgba(252,255,255,.83),rgba(222,238,255,.67) 67%,rgba(215,230,255,.78));}
+#main #card-violet {background:linear-gradient(145deg,rgba(255,252,255,.87),rgba(238,231,255,.77) 65%,rgba(229,219,255,.72));}
+#main #card-peach {background:linear-gradient(145deg,rgba(255,253,248,.92),rgba(255,237,217,.82) 67%,rgba(255,222,202,.76));}
+#main #card-mint {background:linear-gradient(145deg,rgba(247,255,252,.89),rgba(220,249,240,.73) 67%,rgba(196,242,228,.76));}
+#main #card-rose {background:linear-gradient(145deg,rgba(255,253,255,.93),rgba(255,234,241,.82) 67%,rgba(255,218,229,.71));}
+#main #report-bar {background:rgba(251,253,255,.49); margin:4px 12px; padding:8px; border-radius:17px;border:1px solid rgba(255,255,255,.74);}
+#main #report-bar button {padding:4px 10px;}
+#main #segment {font-weight:bold;}
+#main #heat-tabs button {padding:5px 13px;font-weight:600;}
+#main #heat-tabs button:checked {color:white;font-weight:700;}
+#main #heat-tabs button#heat-score:checked {background:linear-gradient(150deg,#20966d,#0f7052);}
+#main #heat-tabs button#heat-sleep:checked {background:linear-gradient(150deg,#8c60da,#6038a6);}
+#main #heat-tabs button#heat-steps:checked {background:linear-gradient(150deg,#d47424,#a9430a);}
+#main #heat-tabs button#heat-sport:checked {background:linear-gradient(150deg,#3e8de5,#2952ad);}
+#main paned > separator {background:rgba(255,255,255,.61);min-width:4px;margin:0 9px;border-radius:4px;}
+#main treeview {background:rgba(251,254,255,.92);color:#203e5e;border-color:#e4eefa;}
+#main treeview:selected {background:#d3e7ff;color:#123e73;}
+#main treeview header button {background:#e4f0fd;color:#365677;font-weight:bold;border:none;border-radius:0;box-shadow:none;padding:6px;}
+#main button#metric-tile,#main button#metric-active {padding:7px 10px;background:rgba(255,255,255,.53);}
+#main button#metric-active,#main button#metric-tile:hover {background:rgba(212,233,255,.87);border-color:#8ab9eb;}
+#main scale trough {background:#d2e0ee;border:none;min-height:6px;}
+#main scale highlight {background:linear-gradient(90deg,#57c4cb,#427ed9);border:none;border-radius:8px;}
+#main scale slider {background:linear-gradient(150deg,#fff,#e5f2ff);border:1px solid white;box-shadow:0 1px 4px rgba(35,86,142,.36);}
+#sync-progress,#sync-ok,#sync-warn {padding:8px 16px;border-radius:12px;}
+#sync-progress {background:#eaf1ff;color:#194998;}
+#sync-ok {background:#e2f5ed;color:#096348;}
+#sync-warn {background:#fff0df;color:#91410a;}
+#sync-heading {font-weight:bold;}
+
+#main treeview#running-selection:selected {background:#c6f2de;color:#065f44;}

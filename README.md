@@ -1,14 +1,22 @@
-# 运动健康档案
+# 运动健康档案 · 适用于华为运动健康的 Linux 桌面工具
 
-在 Linux 桌面整理运动、睡眠、体重和日常健康记录。可以离线查看趋势和日、周、月报告，也可以把已授权手机上华为运动健康前台显示的记录保存到本机。项目由个人独立开发，与华为没有隶属关系。
+把华为运动健康（Huawei Health）里的记录保存在自己的电脑上。从年度热力图点进某一天，回看那天的运动、睡眠和称重记录。想看长期变化，可以叠加体成分曲线，或打开周报、月报。
+
+**Huawei Health Archive** is an unofficial Linux desktop app for archiving workouts, sleep and weight from Huawei Health and exploring trends offline. Phone sync requires an authorized HarmonyOS device running the app in Chinese.
+
+**独立开发，与华为无隶属关系。** 本地分析无需账号或 API 密钥。直接同步需要在鸿蒙手机上授权调试，并保持运动健康在前台。可选的 AI 点评需另行确认发送内容。
+
+[快速开始](#先在电脑上打开) · [手机同步](#从手机读取运动健康) · [数据与隐私](#数据隐私与备份) · [反馈兼容性问题](#反馈兼容性问题)
 
 ![今日页，使用模拟数据](docs/home.png)
 
 ## 先在电脑上打开
 
-适用于有图形桌面的 Ubuntu，开发环境使用 Python 3.12 和 GTK 3。Python 至少需要 3.11。下载或克隆项目，进入包含 `助手.py` 的目录。用系统 Python 运行，无需填写账号、绑定手机或配置 API。
+适用于有图形桌面的 Ubuntu，开发环境使用 Python 3.12 和 GTK 3。Python 至少需要 3.11。用 Git 克隆项目，或下载 ZIP 并解压到本机。如果已经进入包含 `助手.py` 的目录，可跳过前两行。
 
 ```bash
+git clone https://github.com/qyhq666/huawei-health-archive.git
+cd huawei-health-archive
 sudo apt install python3 python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 gir1.2-secret-1 fonts-noto-cjk
 /usr/bin/python3 -B 助手.py --maximized
 ```
@@ -78,6 +86,12 @@ systemctl --user enable --now huawei-health-archive.service
 - 「保存报告」写到本机。「导出给 ChatGPT」先预览，可取消个人资料和逐日明细，保存后由本人自行选择是否分享。健康数据即使去掉姓名也可能具有识别性。
 - DeepSeek 点评可选。打开「状态分析 → DeepSeek 点评」，核对发送内容，输入自己的密钥，确认后才会联网，可能产生 API 费用。程序支持系统密钥环及 `DEEPSEEK_API_KEY` 环境变量。请勿把密钥写入代码、截图或 Git。
 - 仓库默认忽略未列入清单的文件。禁止提交档案、设备标识、开发者材料、日志、个人截图、导出报告和本机配置。排障只分享脱敏的错误信息。
+
+## 反馈兼容性问题
+
+遇到同步问题时，可以在 [Issues](https://github.com/qyhq666/huawei-health-archive/issues) 里说明手机型号、HarmonyOS 和华为运动健康版本、出错页面、操作步骤及预期结果。区分“页面显示无数据”和“有记录但同步失败”，有助于复现问题。
+
+请用虚构数值举例。不要上传健康档案、原始截图、页面转储、设备标识、密钥或完整日志。
 
 ## 验证与维护
 

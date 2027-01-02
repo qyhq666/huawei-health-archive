@@ -22,7 +22,7 @@ class ArchiveChanges(unittest.TestCase):
         self.today=self.day+timedelta(days=3)
         self.now=datetime(2027,1,5,13,tzinfo=TZ)
 
-    def test_automatic_cursor_waits_for_missing_fields(self):
+    def test_automatic_cursor_waits_for_an_interrupted_run(self):
         write_state(self.root,{"上次完整核对日":str(self.day)})
         plan=Plan(self.root,self.today)
         plan.lists_checked()
@@ -30,7 +30,7 @@ class ArchiveChanges(unittest.TestCase):
             plan.mark(day)
             for field in REQUIRED:
                 if not (day==self.day and field=="情绪"):plan.verify(day,field)
-        plan.finish()
+
         resumed=Plan(self.root,self.today)
         self.assertEqual(resumed.last,self.day)
         self.assertEqual(resumed.days,(self.today,self.day))
@@ -38,12 +38,15 @@ class ArchiveChanges(unittest.TestCase):
         self.assertFalse(resumed.verified(self.day,"情绪"))
         self.assertFalse(resumed.verified(self.today,"压力"))
         resumed.lists_checked()
-        resumed.verify(self.day,"情绪")
+        resumed.outcome(self.day,"情绪","读取失败")
         for key in REQUIRED:resumed.verify(self.today,key)
         resumed.mark(self.today)
         resumed.finish()
         self.assertEqual(Plan(self.root,self.today).last,self.today)
-        self.assertEqual(Plan(self.root,self.today+timedelta(days=9)).count,10)
+        self.assertEqual(Plan(self.root,self.today).days,(self.today,))
+        later = Plan(self.root,self.today+timedelta(days=9))
+        self.assertEqual(later.count,10)
+        self.assertNotIn(self.today,later.days)
 
     def test_progress_is_not_advanced_by_an_unverified_day(self):
         p=Plan(self.root,self.today,start=self.day,end=self.day)
@@ -83,7 +86,6 @@ class ArchiveChanges(unittest.TestCase):
                 if d.day!=3 or k!="血氧饱和度":p.verify(d,k)
         # A verified day survives loss of power before finish.
         self.assertEqual(read_state(self.root)["每日完成"],{"2027-01-04":True})
-        p.finish()
         new=Plan(self.root,self.today,start=self.day,end=self.today)
         self.assertEqual(new.skipped,1)
         self.assertEqual(new.remaining(),[self.today])
@@ -107,7 +109,7 @@ class ArchiveChanges(unittest.TestCase):
         for d in p.days:p.mark(d)
         p.finish()
         self.assertEqual(p.incomplete,{date(2027,1,1)})
-        self.assertEqual(p.done,{date(2026,12,31)})
+        self.assertEqual(p.done,{date(2026,12,31),date(2027,1,1)})
         (self.root/"2026").mkdir()
         self.assertEqual(build(2026,self.root,self.today)["已完成同步天数"],1)
         self.assertTrue(js(self.root/"2026/核对结果/每日索引.json")[-1]["同步完成"])
@@ -209,20 +211,6 @@ class ArchiveChanges(unittest.TestCase):
             row=vitals.parse(self.page(key,msg),self.day,key)
             self.assertEqual(row["读取状态"],"确认无数据")
 
-    def test_manual_review_does_not_certify_other_missing_fields(self):
-        key="情绪"
-        write_state(self.root,{"空值复核次数":{str(self.day):{key:2}}})
-        manual=Plan(self.root,self.today,reviews_only=True)
-        manual.lists_checked()
-        manual.outcome(self.day,key,"确认无数据")
-        manual.finish()
-        self.assertFalse(manual.incomplete)
-        self.assertFalse(manual.done)
-        self.assertFalse(manual.held)
-        resume=Plan(self.root,self.today,start=self.day,end=self.day)
-        self.assertTrue(resume.should_read(self.day,"心率"))
-        self.assertFalse(resume.should_read(self.day,key))
-
     def test_loading_not_a_zero(self):
         page=self.page("心率变异性","--, 毫秒","毫秒","正在加载…")
         doc=vitals.parse(page,self.day,"心率变异性")
@@ -267,56 +255,25 @@ class ArchiveChanges(unittest.TestCase):
         self.assertFalse(repeated.days)
         self.assertTrue(Plan(self.root,self.today,start=self.day,end=self.day,force=True).should_read(self.day,"情绪"))
 
-    def test_real_error_does_not_close_an_empty_day(self):
-        for _ in range(3):
-            plan=self.prepare_signals("心率变异性")
-            self.assertTrue(plan.should_read(self.day,"心率变异性"))
-            page=self.page("心率变异性","--, 毫秒","网络异常，请重试","暂无数据")
-            doc=vitals.parse(page,self.day,"心率变异性")
-            self.assertEqual(doc["读取状态"],"读取失败")
-            plan.outcome(self.day,"心率变异性",doc["读取状态"])
-            plan.finish()
-            self.assertFalse(plan.reviews())
-            self.assertEqual(plan.incomplete,{self.day})
-            self.assertNotIn(self.day,plan.done)
+    def test_history_closes_after_one_pass_even_when_signals_are_missing(self):
+        key="心率变异性"
+        plan=self.prepare_signals(key,start=self.day,end=self.day)
+        page=self.page(key,"--, 毫秒","毫秒","正在加载…")
+        doc=vitals.parse(page,self.day,key)
+        self.assertEqual(doc["读取状态"],"空值待确认")
+        vitals.persist(self.root,self.day,key,doc)
+        plan.outcome(self.day,key,doc["读取状态"])
+        plan.finish()
 
-    @patch("vitals.time.sleep")
-    def test_ambiguous_placeholder_stops_automatic_reads_and_can_recover(self,sleep):
-        day,key=self.day,"心率变异性"
-        view=self.page(key,"--, 毫秒","毫秒","正在加载…")
-        d=Mock()
-        d.view.return_value=view
-        for run in (1,2):
-            plan=self.prepare_signals(key)
-            self.assertTrue(plan.should_read(day,key))
-            _,doc=vitals.read_signal(d,view,day,key)
-            self.assertEqual(doc["读取状态"],"空值待确认")
-            vitals.persist(self.root,day,key,doc)
-            for _ in range(3):plan.outcome(day,key,doc["读取状态"])
-            plan.finish()
-            self.assertEqual(plan.doc["空值复核次数"][str(day)][key],run)
-            self.assertNotIn(day,plan.done)
-        self.assertEqual(plan.held,{day})
-        self.assertFalse(plan.incomplete)
-        self.assertFalse(Plan(self.root,self.today,14).should_read(day,key))
-        custom=Plan(self.root,self.today,start=day,end=day)
-        self.assertFalse(custom.days)
-        self.assertEqual(custom.held,{day})
-        self.assertTrue(Plan(self.root,self.today,start=day,end=day,force=True).should_read(day,key))
+        self.assertEqual(plan.incomplete,{self.day})
+        self.assertIn(self.day,plan.done)
+        self.assertFalse(Plan(self.root,self.today,start=self.day,end=self.day).days)
+        self.assertTrue(Plan(self.root,self.today,start=self.day,end=self.day,force=True).should_read(self.day,key))
         build(2027,self.root,self.today)
         item=js(self.root/"2027/核对结果/每日索引.json")[1]
-        self.assertEqual(item["健康监测"][key]["读取状态"],"待手动复核")
-        self.assertFalse(item["同步完成"])
-        manual=Plan(self.root,self.today,reviews_only=True)
-        self.assertEqual(manual.days,(day,))
-        self.assertFalse(manual.core)
-        self.assertFalse(manual.remaining())
-        self.assertEqual({k for k in REQUIRED if manual.should_read(day,k)},{key})
-        manual.lists_checked()
-        manual.outcome(day,key,"有记录")
-        manual.finish()
-        self.assertIn(day,manual.done)
-        self.assertFalse(manual.reviews())
+        self.assertTrue(item["同步完成"])
+        self.assertEqual(item["健康监测"][key]["读取状态"],"空值待确认")
+        self.assertEqual(item["健康监测"][key]["指标"],{})
 
     @patch("vitals.time.sleep")
     def test_slow_value_replaces_placeholder(self,sleep):
@@ -329,46 +286,18 @@ class ArchiveChanges(unittest.TestCase):
         vitals.persist(self.root,self.day,"心率变异性",vitals.parse(start,self.day,"心率变异性"))
         self.assertEqual(vitals.latest(self.root,self.day,"心率变异性")["指标"],doc["指标"])
 
-    @patch("vitals.open_card")
-    def test_sync_one_retry_while_other_signal_waits_for_review(self,open_card):
-        day=self.day
-        pending={"情绪","心率变异性"}
-        write_state(self.root,{"上次完整核对日":str(day),
-            "同步分项":{str(day):sorted((REQUIRED-pending)|{"睡眠","基础核对"})},
-            "空值复核次数":{str(day):{"心率变异性":2}}})
-        home=[("[120,501][350,580]","情绪健康")]
-        device=Mock()
-        plan=device.plan=Plan(self.root,self.today,start=day,end=day)
-        plan.lists_checked()
-        open_card.return_value=self.page("情绪")+[("[120,1300][360,1380]","情绪")]
-        device.input.side_effect=[self.page("情绪","暂无情绪记录"),home]
-        _,unverified=vitals.collect(device,home,self.root,plan.days)
-        open_card.assert_called_once_with(device,home,"情绪健康")
-        self.assertFalse(unverified)
-        self.assertEqual(plan.no_data,{(day,"情绪")})
-        plan.finish()
-        self.assertFalse(plan.done)
-        self.assertEqual(plan.held,{day})
-        later=Plan(self.root,self.today,start=day,end=day)
-        self.assertFalse(later.days)
-        manual=Plan(self.root,self.today,reviews_only=True)
-        manual.lists_checked()
-        manual.outcome(day,"心率变异性","读取失败")
-        manual.finish()
-        resumed=Plan(self.root,self.today)
-        self.assertTrue(resumed.should_read(day,"心率变异性"))
-        self.assertFalse(resumed.should_read(day,"情绪"))
-        self.assertNotIn(day,resumed.core)
-        self.assertNotIn(day,resumed.remaining())
-
     def test_today_empty_is_not_frozen(self):
         p=Plan(self.root,self.today,start=self.today,end=self.today)
         p.lists_checked()
         p.mark(self.today)
-        for name in REQUIRED:p.outcome(self.today,name,"确认无数据")
+        for name in REQUIRED:
+            p.outcome(self.today,name,"空值待确认" if name=="情绪" else "确认无数据")
         p.finish()
-        for now in (self.today,self.today+timedelta(days=1)):
-            self.assertTrue(Plan(self.root,now,start=self.today,end=self.today).should_read(self.today,"情绪"))
+        self.assertEqual(p.incomplete,{self.today})
+        self.assertTrue(Plan(self.root,self.today,start=self.today,end=self.today).should_read(self.today,"情绪"))
+        tomorrow = self.today + timedelta(days=1)
+        self.assertFalse(Plan(self.root,tomorrow,start=self.today,end=self.today).days)
+        self.assertIn(self.today, Plan(self.root,tomorrow).done)
 
     def test_sleep_progress_survives_midnight(self):
         day = self.day
@@ -378,7 +307,6 @@ class ArchiveChanges(unittest.TestCase):
         plan.mark(day)
         for key in REQUIRED:
             plan.verify(day, key)
-        plan.finish()
 
         self.assertEqual(Plan(self.root, day).remaining()[0], day)
         tomorrow = day + timedelta(days=1)
@@ -410,12 +338,12 @@ class ArchiveChanges(unittest.TestCase):
         plan.lists_checked()
         plan.outcome(day, "情绪", "确认无数据")
         plan.outcome(day, "心率变异性", "读取失败")
-        plan.finish()
 
         retry = Plan(self.root, self.today, start=day, end=day)
         self.assertFalse(retry.remaining())
         self.assertTrue(retry.should_read(day, "心率变异性"))
         retry.lists_checked()
-        retry.outcome(day, "心率变异性", "确认无数据")
+        retry.outcome(day, "心率变异性", "读取失败")
         retry.finish()
+        self.assertEqual(retry.incomplete, {day})
         self.assertFalse(Plan(self.root, self.today, start=day, end=day).days)

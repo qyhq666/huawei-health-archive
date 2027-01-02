@@ -8,7 +8,7 @@ import re
 import tempfile
 from library import ROOT, TZ, js, display_sleep
 from device import DAY
-from syncplan import completed_dates, read_state, pending_reviews
+from syncplan import completed_dates, read_state
 import vitals
 import body_scale
 from sports_data import FITNESS_FIELDS
@@ -91,7 +91,6 @@ def build(year, root=ROOT, until=None):
         return None
     weight_start=body_scale.weight_start(root)
     progress=read_state(root)
-    reviews=pending_reviews(progress,today)
     done = {str(d) for d in completed_dates(progress,today)}
     data = {}
     for n in range((end-start).days+1):
@@ -106,8 +105,6 @@ def build(year, root=ROOT, until=None):
                 if path.is_symlink() or obj["日期"]!=path.name[:10] or obj["项目"]!=key:
                     raise ValueError()
                 state=obj["读取状态"]
-                if state=="空值待确认" and key in reviews.get(date.fromisoformat(obj["日期"]),set()):
-                    state="待手动复核"
                 data[obj["日期"]].setdefault("健康监测",{})[key]={
                     "读取状态":state,"判定依据":obj.get("判定依据"),"指标":obj["指标"],"读取时间":obj["读取时间"],
                     "来源文件":str(path.relative_to(base))}

@@ -13,7 +13,7 @@ import time
 from datetime import datetime, timedelta
 from contextlib import contextmanager
 from library import ROOT, TZ, js, write_record, workout
-from syncplan import Plan,FORMAL,REQUIRED
+from syncplan import Plan,FORMAL
 import body_scale
 
 _LOCAL_HDC = Path(__file__).resolve().parent / "工具" / "hdc"
@@ -639,8 +639,6 @@ class Device:
             prior=js(path) if path.is_file() else {}
             if any(prior.get(k)!=row.get(k) for k in ("时间","项目","时长_秒")):
                 incomplete.add(datetime.fromisoformat(row["时间"]).date())
-        if details and incomplete:
-            raise Paused("部分单次运动详情尚未核对，请重试。")
         self.plan.lists_checked(incomplete)
         home=self.sleep(home)
         formal=[d for d in self.plan.days if d>=FORMAL]
@@ -650,18 +648,10 @@ class Device:
         self.plan.finish()
         suffix=""
         if self.plan.no_data:suffix+=f"已确认 {len(self.plan.no_data)} 个分项无数据。"
-        if self.plan.held:suffix+=f"{len(self.plan.held)} 天有空值待手动复核，自动同步不再重读这些空值。"
-        if self.plan.incomplete:
-            missing=sorted(self.plan.incomplete)
-            needed=set()
-            for day in missing:
-                if day>=FORMAL:
-                    wanted=self.plan.review_targets[day] if self.plan.reviews_only else REQUIRED
-                    needed.update(wanted-self.plan.parts[day]-self.plan.reviews().get(day,set()))
-                if day in incomplete:needed.add("单次运动详情")
-            names="、".join(sorted(needed))
-            raise Paused(f"已保留本次记录。{missing[0]} 起有 {len(missing)} 天待重试（{names}）。{suffix}")
-        if self.plan.reviews_only:
-            return f"已复核 {len(self.plan.days)} 天的待确认项。"+suffix
+        partial_history = self.plan.incomplete - {self.today}
+        if partial_history:
+            suffix+=f"{len(partial_history)} 个历史日有缺项，已归档，日常同步会跳过。"
+        if self.today in self.plan.incomplete:
+            suffix+="今天还有缺项，今天内可继续更新。"
         return (f"{self.plan.start} 至 {self.plan.end} 已核对 {len(self.plan.days)} 天，"
                 f"跳过 {self.plan.skipped} 天。运动 {len(sports)} 条，新增详情 {added} 条，称重 {weights} 次。"+suffix)

@@ -14,7 +14,7 @@ from gi.repository import Gtk, GLib, Gio, Gdk, Pango, GdkPixbuf
 from archive_paths import prepare
 from library import ROOT, TZ, records, js
 from device import Paused, exclusive, paired, channel, wireless_target
-from syncplan import Plan,pending_reviews
+from syncplan import Plan
 from 核对 import build, output
 from analysis_view import Reports
 from trends import TrendTab
@@ -58,10 +58,6 @@ def sync_summary(root):
             return "手机数据尚未核对完  ·  点击「同步手机」可继续"
         if pending:=plan.get("区间断点"):
             return f'{pending["起始"]} 至 {pending["截止"]} 尚未核对完  ·  可在同步窗口继续'
-        if plan.get("本次待复核"):
-            return "有健康分项待复核  ·  请在同步窗口选择原日期范围继续"
-        checks=pending_reviews(plan,datetime.now(TZ).date())
-        if checks:return f"有 {len(checks)} 天的空值待手动复核  ·  日常同步不会反复读取"
         stamp=datetime.fromisoformat(plan["进度更新时间"]).astimezone(TZ)
         span=plan.get("最近同步范围")
         suffix=" 至 ".join(span) if span else "本机档案"
@@ -81,8 +77,6 @@ class SyncRange(Gtk.Box):
         pending=preview.doc.get("区间断点",{})
         for title in ("自动补齐到今天","最近 14 天","自选日期范围"):
             self.mode.append_text(title)
-        reviews=preview.reviews()
-        if reviews:self.mode.append_text(f"仅复核待确认项（{len(reviews)} 天）")
         self.mode.set_active(2 if pending else 0)
         self.pack_start(self.mode,False,False,0)
         self.period=Gtk.Box(spacing=10)
@@ -101,9 +95,6 @@ class SyncRange(Gtk.Box):
         self.pack_start(self.force,False,False,0)
         self.text=label("","summary")
         self.pack_start(self.text,False,False,0)
-        if reviews:
-            names="、".join(sorted(set().union(*reviews.values())))
-            self.pack_start(label(f"{names}有 {len(reviews)} 天待手动复核，最近一天为 {max(reviews)}。\n自动同步会跳过这些空值，选「仅复核待确认项」可重读。","tip"),False,False,0)
         self.mode.connect("changed",self.update)
         self.force.connect("toggled",self.update)
         self.update()
@@ -136,9 +127,7 @@ class SyncRange(Gtk.Box):
         self.options={"force":choice in (1,2) and self.force.get_active()}
         self.plan=None
         try:
-            if choice==3:
-                self.options["reviews_only"]=True
-            elif choice:
+            if choice:
                 start,end=[date.fromisoformat(b.get_label()) for b in self.buttons]
                 if choice==1:
                     start,end=self.today-timedelta(days=13),self.today
@@ -150,7 +139,7 @@ class SyncRange(Gtk.Box):
         self.confirm.set_sensitive(self.plan is not None)
         message="开始同步"
         if self.plan and not self.plan.days:
-            message="仅余待手动复核项，关闭" if self.plan.held else "已全部完成，关闭"
+            message="已全部完成，关闭"
         self.confirm.set_label(message)
 
 
@@ -475,7 +464,7 @@ class Archive(Gtk.Window):
         details = Gtk.CheckButton(label="补充新运动的单次详情，已保存的会跳过")
         details.set_active(True)
         body.pack_start(details,False,False,0)
-        body.pack_start(label("历史日确认无数据也算核对完成。读取失败仅补缺项，今天仍可更新。","tip"),False,False,0)
+        body.pack_start(label("历史日期跑完一轮就归档，有缺项也会跳过。今天每次同步都更新。","tip"),False,False,0)
         d.show_all()
         response = d.run()
         address = addr.get_text().strip()

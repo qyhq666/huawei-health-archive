@@ -29,7 +29,7 @@ unset HEALTH_ARCHIVE_HOME
 - `archive_paths.py` 解析独立档案目录。旧版就地升级可识别本地标记 `.use-parent-archive`，只应在代码的父目录就是专属档案目录时使用。该标记不随 Git 分发。
 - `install.py` 生成用户级桌面入口、设备摘要和可选的归档服务。它不会调用登录、修改系统软件或自动启用服务。`归档.py` 只保存已登记目录或「待导入」的静态文件。
 - `device.py` 检查已授权的手机和运动健康前台。`library.py` 解析列表，`运动详情.py` 对照名称、时间和时长，`核对.py` 从原件重建年度索引。一次运动没有距离仍应保留。出现新健身排版时，先做无身份信息的模拟输入，在 `test_fitness.py` 补回归用例。模糊的单位和未显示的字段不猜测。
-- `syncplan.py` 保存历史日和分项进度。确认无数据可完成，失败重试，今天不结案。待手动复核不伪装成已完成。`vitals.py` 读取健康卡片，`body_scale.py` 按同分钟序号匹配称重。`health_notes.py` 管理手动输入。
+- `syncplan.py` 保存历史日和分项进度。跑完一轮即可归档，原始读取状态会保留。今天始终可以更新，跨天后按最近一次完整运行的日期跳过。断线或停止时，已保存的分项用于续读。`vitals.py` 读取健康卡片，`body_scale.py` 按同分钟序号匹配称重。`health_notes.py` 管理手动输入。
 - `助手.py`、`glass.py` 和 `glass.css` 负责 GTK 界面和缓存背景。`sports_data.py` 统一项目颜色和分类。`dashboard.py`、`charts.py`、`trends.py`、`report_charts.py` 负责交互。估算只在图层生成。
 - `weekly.py` 计算本地统计，`export_report.py` 创建预览和导出。`点评.py` 只在用户确认后发送筛选过的汇总。新增类别时只允许固定名称进入远程汇总，不上传任意自定义文本。
 

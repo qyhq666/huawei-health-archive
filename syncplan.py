@@ -9,18 +9,6 @@ DAY = timedelta(days=1)
 FORMAL = date(2027,1,1)
 REQUIRED = {"步数","心率","心率变异性","压力","情绪","血氧饱和度"}
 OPTIONAL_SIGNALS = {"心率变异性","情绪"}
-AMBIGUOUS_LIMIT = 2
-
-
-def pending_reviews(doc,today):
-    """Unresolved placeholders are not evidence that a historic day is complete."""
-    pending={}
-    for stamp,counts in doc.get("空值复核次数",{}).items():
-        keys={k for k,n in counts.items() if k in OPTIONAL_SIGNALS and n>=AMBIGUOUS_LIMIT}
-        d=date.fromisoformat(stamp)
-        if keys and FORMAL<=d<today and not doc.get("每日完成",{}).get(stamp):
-            pending[d]=keys
-    return pending
 
 
 def read_state(root):
@@ -39,8 +27,13 @@ def write_state(root, doc):
 
 
 def completed_dates(doc,today):
-    return {d for k,done in doc.get("每日完成",{}).items()
+    dates = {d for k,done in doc.get("每日完成",{}).items()
             if done is True and (d:=date.fromisoformat(k))<today}
+    if stamp := doc.get("最近已同步当日"):
+        day = date.fromisoformat(stamp)
+        if day < today:
+            dates.add(day)
+    return dates
 
 
 def saved_sleep(root, day):
@@ -56,7 +49,7 @@ def saved_sleep(root, day):
 
 
 class Plan:
-    def __init__(self,root,today,review_days=0,*,start=None,end=None,force=False,reviews_only=False):
+    def __init__(self,root,today,review_days=0,*,start=None,end=None,force=False):
         self.root=root
         self.today=today
         self.path=root/".同步进度.json"
@@ -64,12 +57,6 @@ class Plan:
         self.last=date.fromisoformat(self.doc["上次完整核对日"]) if self.doc.get("上次完整核对日") else None
         if self.last and self.last>today:
             raise ValueError("电脑日期早于上次核对日")
-        self.reviews_only=reviews_only
-        if reviews_only:
-            if force or start or end:raise ValueError("仅复核待确认项不能和其他范围同时选择")
-            self.review_targets=self.reviews()
-            review_dates=sorted(self.review_targets,reverse=True)
-            start,end=(review_dates[-1],review_dates[0]) if review_dates else (today,today)
         self.custom=start is not None or end is not None
         self.force=force
         if self.custom:
@@ -92,9 +79,6 @@ class Plan:
         self.done=completed_dates(self.doc,today)
         candidates=tuple(d for i in range(self.count) if
                         ((d:=self.end-i*DAY) not in self.done or force))
-        if reviews_only:
-            candidates=tuple(review_dates)
-            self.count=len(candidates)
         self.no_data=set()
         self.attempted=set()
         self.incomplete=set()
@@ -104,15 +88,10 @@ class Plan:
         if not force:
             self.restore_sleep(candidates)
         self.skipped=self.count-len(candidates)
-        self.held=set()
-        if not reviews_only and not force:
-            for d,keys in self.reviews().items():
-                if d in self.parts and (REQUIRED|{"基础核对","睡眠"})<=self.parts[d]|keys:
-                    self.held.add(d)
-        self.days=tuple(d for d in candidates if d not in self.held)
+        self.days=candidates
         self.targets=set(self.days)
         if force:self.done.difference_update(self.targets)
-        self.core={d for d in self.days if not reviews_only and "基础核对" not in self.parts[d]}
+        self.core={d for d in self.days if "基础核对" not in self.parts[d]}
         self.checked={d for d in self.days if "睡眠" in self.parts[d]}
 
     def restore_sleep(self, candidates):
@@ -133,35 +112,17 @@ class Plan:
                 if saved_sleep(self.root, day):
                     parts.add("睡眠")
 
-    def reviews(self):
-        return pending_reviews(self.doc,self.today)
-
     def should_read(self,day,key):
-        if day not in self.targets or self.verified(day,key):return False
-        if self.reviews_only:return key in self.review_targets.get(day,set())
-        if self.force:return True
-        counts=self.doc.get("空值复核次数",{}).get(str(day),{})
-        return key not in OPTIONAL_SIGNALS or counts.get(key,0)<AMBIGUOUS_LIMIT
+        return day in self.targets and not self.verified(day,key)
 
     def outcome(self,day,key,state):
         """One decision per task, regardless of how many times the UI was sampled."""
         if day not in self.targets or key not in REQUIRED:raise ValueError("分项不在同步范围内")
         if (day,key) in self.attempted:return
         self.attempted.add((day,key))
-        if day<self.today and key in OPTIONAL_SIGNALS:
-            log=self.doc.setdefault("空值复核次数",{})
-            counts=log.setdefault(str(day),{})
-            if state=="空值待确认":
-                counts[key]=min(AMBIGUOUS_LIMIT,counts.get(key,0)+1)
-            else:
-                # An actual read failure remains retryable, including after a manual check.
-                counts.pop(key,None)
-            if not counts:log.pop(str(day),None)
         if state in ("有记录","确认无数据"):
             if state=="确认无数据":self.no_data.add((day,key))
             self.verify(day,key)
-        elif day<self.today:
-            self.save()
 
     def verified(self,day,key):
         return key in self.parts.get(day,set())
@@ -180,14 +141,12 @@ class Plan:
             self.done.add(day)
 
     def remaining(self):
-        return [d for d in self.days if not self.reviews_only and d not in self.checked]
+        return [d for d in self.days if d not in self.checked]
 
     def describe(self):
-        if self.reviews_only:return f"待确认的历史日期共 {len(self.days)} 天  ·  仅重读对应分项"
-        held=f"  ·  待手动复核 {len(self.held)} 天" if self.held else ""
         partial=sum(d<self.today and bool(self.parts[d]) for d in self.days)
         resume=f"（其中 {partial} 天只补未完成分项）" if partial else ""
-        return f"{self.start} 至 {self.end}  ·  需同步 {len(self.days)} 天{resume}  ·  跳过 {self.skipped} 天"+held
+        return f"{self.start} 至 {self.end}  ·  需同步 {len(self.days)} 天{resume}  ·  跳过 {self.skipped} 天"
 
     def save(self,complete=False):
         now=datetime.now(TZ).isoformat(timespec="seconds")
@@ -204,24 +163,17 @@ class Plan:
         if complete:
             self.doc["进度更新时间"]=now
             self.doc["最近同步范围"]=[str(self.start),str(self.end)]
-            self.doc["本次待复核"]=[str(d) for d in sorted(self.incomplete)]
-            if self.reviews_only:
-                if self.incomplete:
-                    earliest=str(min(self.incomplete))
-                    self.doc["待完成起点"]=min(self.doc.get("待完成起点",earliest),earliest)
-            elif self.custom:
-                if self.incomplete:
-                    self.doc["区间断点"]={"起始":str(self.start),"截止":str(self.end)}
-                else:
-                    self.doc.pop("区间断点",None)
+            if self.today in self.targets:
+                self.doc["最近已同步当日"]=str(self.today)
+            self.doc["本次待复核"]=[stamp for stamp in self.doc.get("本次待复核", [])
+                                   if date.fromisoformat(stamp) not in self.targets]
+            if self.custom:
+                self.doc.pop("区间断点",None)
             else:
                 self.doc.pop("中断前已核对睡眠日",None)
-                if self.incomplete:
-                    self.doc["待完成起点"]=str(min(self.incomplete))
-                else:
-                    self.doc.pop("待完成起点",None)
-                    self.doc["上次完整核对日"]=str(self.today)
-        elif not self.reviews_only:
+                self.doc.pop("待完成起点",None)
+                self.doc["上次完整核对日"]=str(self.today)
+        else:
             if self.custom:
                 state=self.doc["区间断点"]={"起始":str(self.start),"截止":str(self.end)}
             else:
@@ -240,18 +192,10 @@ class Plan:
 
     def check_coverage(self):
         if not self.ready:raise ValueError("运动和称重列表尚未完成核对")
-        reviews=self.reviews()
         for d in self.days:
             missing=REQUIRED-self.parts[d] if d>=FORMAL else set()
-            unverified=missing-reviews.get(d,set())
-            if self.reviews_only:
-                unverified &= self.review_targets[d]
-            if unverified or (not self.reviews_only and ("基础核对" not in self.parts[d] or d not in self.checked)):
+            if missing or "基础核对" not in self.parts[d]:
                 self.incomplete.add(d)
-            elif missing & reviews.get(d,set()):
-                self.held.add(d)
-            else:
-                self.close_day(d)
 
     def mark(self,day):
         if day in self.targets:
@@ -266,4 +210,5 @@ class Plan:
         if not self.days:
             return
         self.check_coverage()
+        self.done.update(day for day in self.days if day < self.today)
         self.save(complete=True)

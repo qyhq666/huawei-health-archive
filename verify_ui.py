@@ -145,13 +145,13 @@ def pages():
     from syncplan import REQUIRED
     review_day=date(2027,1,3)
     original_progress=library.js(root/".同步进度.json")
-    app.output(root/".同步进度.json",{"空值复核次数":{str(review_day):{"心率变异性":2}},
+    app.output(root/".同步进度.json",{"最近已同步当日":str(review_day),
         "同步分项":{str(review_day):sorted((REQUIRED-{"心率变异性"})|{"基础核对","睡眠"})}})
     selection=app.SyncRange(root,date(2027,1,9),confirm)
-    selection.mode.set_active(3)
-    assert selection.plan.reviews_only and selection.plan.days==(review_day,)
-    assert not selection.plan.core and not selection.force.get_visible()
-    assert selection.plan.should_read(review_day,"心率变异性") and not selection.plan.should_read(review_day,"心率")
+    assert review_day not in selection.plan.days and selection.plan.skipped==1
+    selection.mode.set_active(1)
+    selection.force.set_active(True)
+    assert selection.plan.should_read(review_day,"心率变异性")
     app.output(root/".同步进度.json",original_progress)
     print("SYNC STATUS PASS",flush=True)
     check_scroll(win.dashboard,"home")

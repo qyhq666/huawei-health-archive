@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock,patch
-from device import Device, Paused
+from device import Device, Paused, persist_sleep
 from library import js,TZ,write_record
 from syncplan import Plan,read_state,write_state,REQUIRED
 from sports_data import parts,groups,monthly,km,sport_color
@@ -369,3 +369,53 @@ class ArchiveChanges(unittest.TestCase):
         p.finish()
         for now in (self.today,self.today+timedelta(days=1)):
             self.assertTrue(Plan(self.root,now,start=self.today,end=self.today).should_read(self.today,"情绪"))
+
+    def test_sleep_progress_survives_midnight(self):
+        day = self.day
+        persist_sleep(self.root, day, ["模拟睡眠记录"])
+        plan = Plan(self.root, day, start=day, end=day)
+        plan.lists_checked()
+        plan.mark(day)
+        for key in REQUIRED:
+            plan.verify(day, key)
+        plan.finish()
+
+        self.assertEqual(Plan(self.root, day).remaining()[0], day)
+        tomorrow = day + timedelta(days=1)
+        next_run = Plan(self.root, tomorrow, start=day, end=day)
+        self.assertFalse(next_run.remaining())
+        self.assertEqual(next_run.core, {day})
+        self.assertTrue(next_run.should_read(day, "步数"))
+        forced = Plan(self.root, tomorrow, start=day, end=day, force=True)
+        self.assertEqual(forced.remaining(), [day])
+
+    def test_resume_restores_sleep_flag_from_old_progress(self):
+        day = self.day
+        stamp = str(day)
+        missing = {"情绪", "心率变异性"}
+        state = {
+            "自动同步起点": stamp,
+            "待完成起点": stamp,
+            "最近同步范围": [stamp, str(self.today)],
+            "本次待复核": [stamp],
+            "同步分项": {stamp: sorted((REQUIRED - missing) | {"基础核对"})},
+        }
+        write_state(self.root, state)
+        self.assertIn(day, Plan(self.root, self.today).remaining())
+        persist_sleep(self.root, day, ["模拟睡眠记录"])
+        plan = Plan(self.root, self.today, start=day, end=day)
+        self.assertFalse(plan.remaining())
+        self.assertFalse(plan.core)
+        self.assertEqual({key for key in REQUIRED if plan.should_read(day, key)}, missing)
+        plan.lists_checked()
+        plan.outcome(day, "情绪", "确认无数据")
+        plan.outcome(day, "心率变异性", "读取失败")
+        plan.finish()
+
+        retry = Plan(self.root, self.today, start=day, end=day)
+        self.assertFalse(retry.remaining())
+        self.assertTrue(retry.should_read(day, "心率变异性"))
+        retry.lists_checked()
+        retry.outcome(day, "心率变异性", "确认无数据")
+        retry.finish()
+        self.assertFalse(Plan(self.root, self.today, start=day, end=day).days)

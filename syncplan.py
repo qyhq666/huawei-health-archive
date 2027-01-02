@@ -43,6 +43,18 @@ def completed_dates(doc,today):
             if done is True and (d:=date.fromisoformat(k))<today}
 
 
+def saved_sleep(root, day):
+    stamp = str(day)
+    path = root / str(day.year) / "日常记录" / "睡眠" / (stamp + ".json")
+    if path.is_symlink() or not path.is_file():
+        return False
+    try:
+        record = js(path)
+        return record.get("日期") == stamp and bool(record.get("页面文本"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 class Plan:
     def __init__(self,root,today,review_days=0,*,start=None,end=None,force=False,reviews_only=False):
         self.root=root
@@ -66,9 +78,6 @@ class Plan:
             if end>today:
                 raise ValueError("结束日期不能晚于今天")
             self.start,self.end=start,end
-            state=self.doc.get("区间断点",{})
-            if (state.get("起始"),state.get("截止"))!=(str(start),str(end)):
-                state={}
         else:
             state=self.doc
             floor=self.last or today-6*DAY
@@ -92,6 +101,8 @@ class Plan:
         self.ready=False
         self.parts={d:set(self.doc.get("同步分项",{}).get(str(d),[]))
                     if not force and d<today else set() for d in candidates}
+        if not force:
+            self.restore_sleep(candidates)
         self.skipped=self.count-len(candidates)
         self.held=set()
         if not reviews_only and not force:
@@ -103,12 +114,24 @@ class Plan:
         if force:self.done.difference_update(self.targets)
         self.core={d for d in self.days if not reviews_only and "基础核对" not in self.parts[d]}
         self.checked={d for d in self.days if "睡眠" in self.parts[d]}
-        for value in state.get("中断前已核对睡眠日",[]):
-            day=date.fromisoformat(value)
-            if day in self.targets and day<today and not force:
-                path=root/str(day.year)/"日常记录"/"睡眠"/(value+".json")
-                if path.is_file() and js(path).get("日期")==value:
-                    self.checked.add(day)
+
+    def restore_sleep(self, candidates):
+        verified = set(self.doc.get("中断前已核对睡眠日", []))
+        verified.update(self.doc.get("区间断点", {}).get("中断前已核对睡眠日", []))
+        # Older versions could drop the sleep flag when finishing a resumed run.
+        # Finishing required every selected day's sleep pass to have succeeded.
+        previous = self.doc.get("最近同步范围", [])
+        unfinished = set(self.doc.get("本次待复核", []))
+        for day in candidates:
+            if day >= self.today:
+                continue
+            stamp = str(day)
+            parts = self.parts[day]
+            finished_pass = (len(previous) == 2 and previous[0] <= stamp <= previous[1]
+                             and stamp in unfinished and "基础核对" in parts)
+            if "睡眠" not in parts and (stamp in verified or finished_pass):
+                if saved_sleep(self.root, day):
+                    parts.add("睡眠")
 
     def reviews(self):
         return pending_reviews(self.doc,self.today)
@@ -162,7 +185,9 @@ class Plan:
     def describe(self):
         if self.reviews_only:return f"待确认的历史日期共 {len(self.days)} 天  ·  仅重读对应分项"
         held=f"  ·  待手动复核 {len(self.held)} 天" if self.held else ""
-        return f"{self.start} 至 {self.end}  ·  需同步 {len(self.days)} 天  ·  跳过 {self.skipped} 天"+held
+        partial=sum(d<self.today and bool(self.parts[d]) for d in self.days)
+        resume=f"（其中 {partial} 天只补未完成分项）" if partial else ""
+        return f"{self.start} 至 {self.end}  ·  需同步 {len(self.days)} 天{resume}  ·  跳过 {self.skipped} 天"+held
 
     def save(self,complete=False):
         now=datetime.now(TZ).isoformat(timespec="seconds")
@@ -172,6 +197,10 @@ class Plan:
             if d<self.today:
                 if keys:fields[str(d)]=sorted(keys)
                 else:fields.pop(str(d),None)
+            elif "睡眠" in keys:
+                # Today's view stays refreshable, but its saved sleep can be
+                # reused once this date becomes historical.
+                fields[str(d)]=["睡眠"]
         if complete:
             self.doc["进度更新时间"]=now
             self.doc["最近同步范围"]=[str(self.start),str(self.end)]
